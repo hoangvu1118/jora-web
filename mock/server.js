@@ -114,6 +114,17 @@ function jobMatchesFilters(job, params) {
   return true;
 }
 
+function versionSummary(version) {
+  const summary = { id: version.id, resumeId: resume.id, resumeArchived: resume.archived, status: version.status, jobId: null, jobTitle: null, companyName: null, createdAt: version.createdAt };
+  if (version.jobId !== null) {
+    const job = findJob(version.jobId);
+    summary.jobId = job.id;
+    summary.jobTitle = job.title;
+    summary.companyName = job.companyName;
+  }
+  return summary;
+}
+
 function findJob(id) {
   return jobs.find(function (job) { return job.id === id; });
 }
@@ -222,12 +233,13 @@ const server = http.createServer(async function (req, res) {
     await wait(1500);
     return send(res, 200, versionBrief(versions[0]));
   }
-  if (method === "GET" && /^\/api\/v1\/resume\/\d+\/versions$/.test(path)) {
+  // Version lists: one resume's (/resume/1/versions) or all the user's (/resume/versions). The mock has one resume.
+  if (method === "GET" && /^\/api\/v1\/resume\/(\d+\/)?versions$/.test(path)) {
+    const type = url.searchParams.get("type");
     const list = [];
     for (const version of versions) {
-      if (version.type === "TAILORED") {
-        const job = findJob(version.jobId);
-        list.push({ id: version.id, status: version.status, jobId: job.id, jobTitle: job.title, companyName: job.companyName, createdAt: version.createdAt });
+      if (version.type === type) {
+        list.push(versionSummary(version));
       }
     }
     list.reverse();

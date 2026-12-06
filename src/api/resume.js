@@ -34,8 +34,6 @@ export function tailorResume(resumeId, jobId) {
   return apiRequest("/api/v1/resume/" + resumeId + "/tailor/" + jobId, { method: "POST" });
 }
 
-// ---------- Endpoints the backend still needs (see README, "Backend to add") ----------
-
 // GET /api/v1/resume/current
 //   -> { id, fileName, createdAt, baseVersion: { id, type, status, content } or null }
 //   -> 404 when the user has no active resume (returns null here)
@@ -50,10 +48,21 @@ export async function getCurrentResume() {
   }
 }
 
-// GET /api/v1/resume/{id}/versions?type=TAILORED
-//   -> [ { id, status, jobId, jobTitle, companyName, createdAt } ]  newest first
-export function getTailoredVersions(resumeId) {
-  return apiRequest("/api/v1/resume/" + resumeId + "/versions?type=TAILORED");
+// GET /api/v1/resume/versions?type=TAILORED
+//   -> [ { id, resumeId, resumeArchived, status, jobId, jobTitle, companyName, createdAt } ]  newest first
+// Tailored copies from ALL the user's resumes, archived ones too (resumeArchived: true = read-only).
+export function getAllTailoredVersions() {
+  return apiRequest("/api/v1/resume/versions?type=TAILORED");
+}
+
+// GET /api/v1/resume/{id}/versions?type=BASE -> the same row shape, at most one row for BASE.
+// Returns the BASE version's id, or null when the resume has none.
+export async function getBaseVersionId(resumeId) {
+  const list = await apiRequest("/api/v1/resume/" + resumeId + "/versions?type=BASE");
+  if (list.length === 0) {
+    return null;
+  }
+  return list[0].id;
 }
 
 // POST /api/v1/resume/{id}/versions/{versionId}/final -> the version, now FINAL
