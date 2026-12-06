@@ -8,6 +8,7 @@ import { PageError, PageLoading } from "../components/PageStatus";
 import ResumeDocument from "../components/ResumeDocument";
 import ResumeEditor from "../components/ResumeEditor";
 import { useTailorQueue } from "../tailor/TailorQueue";
+import { downloadResumePdf, pdfFileName } from "../pdf/downloadResumePdf";
 import { findChangedBullets } from "../utils/resumeDiff";
 import { formatDay } from "../utils/format";
 
@@ -30,6 +31,7 @@ export default function TailoredPage() {
   const [isEditing, setIsEditing] = useState(false);
   const [editStatus, setEditStatus] = useState("idle"); // idle | saving | error
   const [editError, setEditError] = useState("");
+  const [isDownloading, setIsDownloading] = useState(false);
 
   // Saved jobs whose CV is still being made (or failed) show on the rail too.
   const tailorQueue = useTailorQueue();
@@ -142,6 +144,19 @@ export default function TailoredPage() {
     }
   }
 
+  // Only a FINAL copy can be downloaded, so the file always matches what is locked on screen.
+  async function downloadPdf(picked) {
+    setIsDownloading(true);
+    setActionError("");
+    try {
+      const header = openVersion.content.header || {};
+      await downloadResumePdf(openVersion.content, pdfFileName(header.name, picked.companyName));
+    } catch (error) {
+      setActionError("Couldn't make the PDF. Please try again.");
+    }
+    setIsDownloading(false);
+  }
+
   // 4. Decide what to show
   if (status === "loading") {
     return <PageLoading title={TITLE} />;
@@ -191,6 +206,8 @@ export default function TailoredPage() {
         onSaveEdit={saveEdit}
         isSaving={editStatus === "saving"}
         editError={editError}
+        isDownloading={isDownloading}
+        onDownload={function () { downloadPdf(picked); }}
       />
     );
   }
@@ -268,8 +285,14 @@ function WardrobeHanger({ hanger, pickedId, onPick }) {
 }
 
 // A DRAFT can be edited (the same copy is overwritten). A FINAL copy is locked.
-function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, isConfirmingFinal, onAskFinal, onCancelFinal, onConfirmFinal, isEditing, onEdit, onCancelEdit, onSaveEdit, isSaving, editError }) {
+function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, isConfirmingFinal, onAskFinal, onCancelFinal, onConfirmFinal, isEditing, onEdit, onCancelEdit, onSaveEdit, isSaving, editError, isDownloading, onDownload }) {
   const isFinal = version.status === "FINAL";
+
+  let downloadLabel = "Download PDF";
+  if (isDownloading) {
+    downloadLabel = "Making PDF…";
+  }
+  let downloadButton = null;
 
   let statusPill = <span className="status draft">Draft</span>;
   let editButton = <button className="btn line" type="button" onClick={onEdit}>Edit</button>;
@@ -278,6 +301,7 @@ function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, is
     statusPill = <span className="status final">Final</span>;
     editButton = null;
     finalButton = null;
+    downloadButton = <button className="btn dark" type="button" onClick={onDownload} disabled={isDownloading} aria-busy={isDownloading}>{downloadLabel}</button>;
   }
   if (isConfirmingFinal || isEditing) {
     editButton = null;
@@ -314,6 +338,7 @@ function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, is
           <Link className="btn line" to={"/jobs/" + picked.jobId}>Open job</Link>
           {editButton}
           {finalButton}
+          {downloadButton}
         </div>
       </div>
       {isFinal && <p className="locked-note">This copy is final, so it is locked and stays exactly as it is.</p>}
