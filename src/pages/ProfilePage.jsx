@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { createSearchProfile, getSearchProfile, updateSearchProfile } from "../api/searchProfile";
+import { generateRecommendations } from "../api/recommendations";
 import { useAuth } from "../auth/AuthContext";
 import { MultiChoice, SingleChoice } from "../components/ChoiceButtons";
 import PageHeader from "../components/PageHeader";
@@ -74,6 +75,9 @@ export default function ProfilePage() {
       }
       setProfile(toFormValues(saved));
       setExists(true);
+      // The crawler only scores jobs it finds from now on, so score the jobs
+      // that are already there. Without this a new user's Jobs page stays empty.
+      await generateRecommendations();
       setSaveStatus("saved");
     } catch (error) {
       setSaveStatus("failed");

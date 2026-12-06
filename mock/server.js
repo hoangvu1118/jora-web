@@ -133,6 +133,10 @@ const server = http.createServer(async function (req, res) {
     });
     return send(res, 200, { items: items, hasNext: false, lastScore: null, lastId: null });
   }
+  if (method === "POST" && path === "/api/v1/jobRecommendation") {
+    await wait(400);
+    return send(res, 200, { totalCandidatesScored: jobs.length, totalRecommendationsSaved: recommendations.length });
+  }
   let match = path.match(/^\/api\/v1\/jobRecommendation\/(\d+)$/);
   if (method === "PATCH" && match) {
     const body = await readJson(req);

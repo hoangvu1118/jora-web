@@ -26,8 +26,14 @@ export default function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Already logged in: nothing to do here.
+  // This also runs right after a sign up (the token is saved before navigate()),
+  // so a new user must go to /welcome here too, or they skip the setup steps.
   if (auth.isLoggedIn) {
-    return <Navigate to="/jobs" replace />;
+    let nextPage = "/jobs";
+    if (mode === "signup") {
+      nextPage = "/welcome";
+    }
+    return <Navigate to={nextPage} replace />;
   }
 
   // 2. Handlers
