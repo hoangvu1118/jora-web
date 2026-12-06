@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { getCurrentResume, getTailoredVersions, getVersion, markVersionFinal, updateVersionContent } from "../api/resume";
+import { getAllTailoredVersions, getBaseVersionId, getCurrentResume, getVersion, markVersionFinal, updateVersionContent } from "../api/resume";
 import Hanger from "../components/Hanger";
 import MiniSheet from "../components/MiniSheet";
 import PageHeader from "../components/PageHeader";
@@ -20,9 +20,10 @@ export default function TailoredPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
   // 1. State
-  const [resume, setResume] = useState(null); // gives us the resume id and the base CV for comparing
-  const [versions, setVersions] = useState([]); // the hangers: [{ id, status, jobId, jobTitle, companyName, createdAt }]
+  const [resume, setResume] = useState(null); // the current resume (null = none), for the empty state
+  const [versions, setVersions] = useState([]); // the hangers, from every resume: [{ id, resumeId, resumeArchived, status, jobId, jobTitle, companyName, createdAt }]
   const [openVersion, setOpenVersion] = useState(null); // the CV on screen: { id, status, content }
+  const [openBaseContent, setOpenBaseContent] = useState(null); // the base CV it was made from, for "Highlight changes"
   const [status, setStatus] = useState("loading"); // loading | ready | error
   const [errorMessage, setErrorMessage] = useState("");
   const [showChanges, setShowChanges] = useState(true);
@@ -48,15 +49,15 @@ export default function TailoredPage() {
   }, []);
 
   useEffect(function () {
-    if (resume !== null && pickedId) {
+    if (status === "ready" && pickedId) {
       loadVersion(pickedId);
     }
-  }, [resume, pickedId]);
+  }, [status, pickedId]);
 
   // Each time a saved job's CV is ready, fetch the list again so its hanger appears.
   useEffect(function () {
-    if (resume !== null && doneCount > 0) {
-      refreshList(resume.id);
+    if (status === "ready" && doneCount > 0) {
+      refreshList();
     }
   }, [doneCount]);
 
@@ -66,11 +67,7 @@ export default function TailoredPage() {
     try {
       const current = await getCurrentResume();
       setResume(current);
-      if (current === null) {
-        setStatus("ready");
-        return;
-      }
-      await refreshList(current.id);
+      await refreshList();
       setStatus("ready");
     } catch (error) {
       setErrorMessage(error.message);
@@ -79,8 +76,8 @@ export default function TailoredPage() {
   }
 
   // Fetches the hangers again, without the loading screen.
-  async function refreshList(resumeId) {
-    const list = await getTailoredVersions(resumeId);
+  async function refreshList() {
+    const list = await getAllTailoredVersions();
     setVersions(list);
     // Nothing picked yet: open the newest copy.
     if (!pickedId && list.length > 0) {
@@ -92,12 +89,31 @@ export default function TailoredPage() {
     setIsConfirmingFinal(false);
     setIsEditing(false);
     setActionError("");
+    const item = findById(versions, versionId);
+    if (item === null) {
+      return;
+    }
     try {
-      const version = await getVersion(resume.id, versionId);
+      const version = await getVersion(item.resumeId, versionId);
+      const baseContent = await loadBaseContent(item.resumeId);
+      setOpenBaseContent(baseContent);
       setOpenVersion(version);
     } catch (error) {
       setActionError(error.message);
     }
+  }
+
+  // A copy can come from an archived resume, so its base CV is looked up by the copy's own resume.
+  async function loadBaseContent(resumeId) {
+    if (resume !== null && resume.id === resumeId && resume.baseVersion) {
+      return resume.baseVersion.content; // already loaded with the current resume
+    }
+    const baseId = await getBaseVersionId(resumeId);
+    if (baseId === null) {
+      return null;
+    }
+    const base = await getVersion(resumeId, baseId);
+    return base.content;
   }
 
   function pickVersion(versionId) {
@@ -106,7 +122,8 @@ export default function TailoredPage() {
 
   async function confirmFinal() {
     try {
-      const updated = await markVersionFinal(resume.id, openVersion.id);
+      const picked = findById(versions, openVersion.id);
+      const updated = await markVersionFinal(picked.resumeId, openVersion.id);
       setOpenVersion(updated);
       // Update the hanger's status too.
       const newList = [];
@@ -134,7 +151,8 @@ export default function TailoredPage() {
   async function saveEdit(newContent) {
     setEditStatus("saving");
     try {
-      const updated = await updateVersionContent(resume.id, openVersion.id, newContent);
+      const picked = findById(versions, openVersion.id);
+      const updated = await updateVersionContent(picked.resumeId, openVersion.id, newContent);
       setOpenVersion(updated);
       setIsEditing(false);
       setEditStatus("idle");
@@ -164,7 +182,8 @@ export default function TailoredPage() {
   if (status === "error") {
     return <PageError title={TITLE} message={errorMessage} onRetry={loadList} />;
   }
-  if (resume === null) {
+  const railIsEmpty = versions.length === 0 && pendingJobs.length === 0 && failedJobs.length === 0;
+  if (railIsEmpty && resume === null) {
     return (
       <EmptyRail
         title="Upload your CV first"
@@ -173,7 +192,7 @@ export default function TailoredPage() {
       />
     );
   }
-  if (versions.length === 0 && pendingJobs.length === 0 && failedJobs.length === 0) {
+  if (railIsEmpty) {
     return (
       <EmptyRail
         title="Your rail is empty"
@@ -193,7 +212,7 @@ export default function TailoredPage() {
       <OpenCv
         picked={picked}
         version={openVersion}
-        baseContent={resume.baseVersion && resume.baseVersion.content}
+        baseContent={openBaseContent}
         showChanges={showChanges}
         onToggleChanges={function () { setShowChanges(!showChanges); }}
         isConfirmingFinal={isConfirmingFinal}
@@ -279,9 +298,18 @@ function WardrobeHanger({ hanger, pickedId, onPick }) {
     <button className="tail-pick" type="button" aria-pressed={item.id === pickedId} onClick={function () { onPick(item.id); }}>
       <span className="swing"><Hanger /><MiniSheet /></span>
       <span className="jobtag">{item.jobTitle} · {item.companyName}</span>
-      <small>{formatDay(item.createdAt)}</small>
+      <HangerDate item={item} />
     </button>
   );
+}
+
+// The date under a hanger, plus "Archived CV" for a read-only copy.
+function HangerDate({ item }) {
+  let text = formatDay(item.createdAt);
+  if (item.resumeArchived) {
+    text = text + " · Archived CV";
+  }
+  return <small>{text}</small>;
 }
 
 // A DRAFT can be edited (the same copy is overwritten). A FINAL copy is locked.
@@ -303,13 +331,28 @@ function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, is
     finalButton = null;
     downloadButton = <button className="btn dark" type="button" onClick={onDownload} disabled={isDownloading} aria-busy={isDownloading}>{downloadLabel}</button>;
   }
+  // A copy from an archived resume is read-only: the backend answers 409 to any change.
+  if (picked.resumeArchived) {
+    editButton = null;
+    finalButton = null;
+  }
   if (isConfirmingFinal || isEditing) {
     editButton = null;
     finalButton = null;
   }
 
+  let madeFrom = "from your base CV";
+  let lockedNote = null;
+  if (picked.resumeArchived) {
+    madeFrom = "from an archived CV";
+    lockedNote = <p className="locked-note">This copy comes from a CV you archived, so it is read-only.</p>;
+  } else if (isFinal) {
+    lockedNote = <p className="locked-note">This copy is final, so it is locked and stays exactly as it is.</p>;
+  }
+
+  // Without the base CV there is nothing to compare with, so nothing is marked.
   let changedBullets = null;
-  if (showChanges) {
+  if (showChanges && baseContent) {
     changedBullets = findChangedBullets(baseContent, version.content);
   }
 
@@ -329,7 +372,7 @@ function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, is
       <div className="doc-head">
         <div>
           <h2 className="doc-title">{picked.jobTitle} · {picked.companyName}</h2>
-          <p className="doc-meta">{statusPill}<span>Made {formatDay(picked.createdAt)} from your base CV</span></p>
+          <p className="doc-meta">{statusPill}<span>Made {formatDay(picked.createdAt)} {madeFrom}</span></p>
         </div>
         <div className="doc-tools">
           <button className="switch" type="button" role="switch" aria-checked={showChanges} onClick={onToggleChanges}>
@@ -341,7 +384,7 @@ function OpenCv({ picked, version, baseContent, showChanges, onToggleChanges, is
           {downloadButton}
         </div>
       </div>
-      {isFinal && <p className="locked-note">This copy is final, so it is locked and stays exactly as it is.</p>}
+      {lockedNote}
       {isConfirmingFinal && (
         <div className="inline-confirm doc-confirm show" role="alert">
           A final copy is locked and can't be changed.
