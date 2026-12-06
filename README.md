@@ -40,6 +40,8 @@ src/
   components/         small pieces used by several screens (Icon, Hanger, TokenInput, SwipeDeck, ResumeEditor…)
   pages/              one file per screen
     landing/          the approved landing page (markup, CSS, demo deck), shown at "/"
+  pdf/                ResumePdf (the CV drawn with @react-pdf/renderer) + downloadResumePdf();
+                      the PDF library is loaded only when someone presses Download PDF
   utils/              plain helpers: labels for enums, dates, crawl times, CV diff
   styles/             base.css (tokens + shared parts) and app.css (screens), copied from the design
 mock/server.js        fake API for working without Spring Boot

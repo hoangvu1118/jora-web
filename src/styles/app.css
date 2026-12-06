@@ -113,6 +113,10 @@
 .jobrow .meta b { color: var(--ink); font-weight: 600; }
 .jobrow .reasons { justify-content: end; }
 .jobrow .status { justify-self: end; }
+/* Jobs: all open jobs (no "why it matches" or status columns) */
+.job-search { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--s3); align-items: end; margin-bottom: var(--s4); max-width: 900px; }
+.joblist-head.plain, .jobrow.plain { grid-template-columns: 1fr 120px; }
+.jobrow.plain > .meta { justify-self: end; font: var(--t-meta); color: var(--muted); }
 .more { display: flex; justify-content: center; padding-top: var(--s6); }
 .empty-state { display: grid; justify-items: start; gap: var(--s3); padding: var(--s7) 0; border-top: var(--border); }
 .empty-state h2 { font: var(--t-h2); letter-spacing: var(--track-head); }
@@ -227,6 +231,7 @@
   .appnav { padding: var(--s3) var(--s4); gap: var(--s4); }
   .appnav .me .name, .appnav .me .avatar { display: none; } /* keep Log out, drop the name */
   .joblist-head { display: none; }
+  .job-search { grid-template-columns: 1fr; }
   .jobrow { grid-template-columns: 1fr auto; gap: var(--s2) var(--s3); }
   .jobrow .reasons { grid-column: 1; justify-content: start; }
   .jobrow .status { grid-row: 1; grid-column: 2; align-self: start; }

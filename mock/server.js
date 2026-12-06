@@ -96,6 +96,24 @@ function jobSummary(job) {
   return { id: job.id, title: job.title, companyName: job.companyName, location: job.location, level: job.level, employmentType: job.employmentType, workplaceType: job.workplaceType };
 }
 
+function jobMatchesFilters(job, params) {
+  const title = (params.get("title") || "").toLowerCase();
+  const location = (params.get("location") || "").toLowerCase();
+  if (title && !job.title.toLowerCase().includes(title)) {
+    return false;
+  }
+  if (location && !job.location.toLowerCase().includes(location)) {
+    return false;
+  }
+  if (params.get("employmentType") && job.employmentType !== params.get("employmentType")) {
+    return false;
+  }
+  if (params.get("workplaceType") && job.workplaceType !== params.get("workplaceType")) {
+    return false;
+  }
+  return true;
+}
+
 function findJob(id) {
   return jobs.find(function (job) { return job.id === id; });
 }
@@ -145,7 +163,16 @@ const server = http.createServer(async function (req, res) {
     return send(res, 204);
   }
 
-  // Jobs
+  // Jobs: every open job, with the same optional filters as the backend (no paging in the mock)
+  if (method === "GET" && path === "/api/v1/job") {
+    const list = [];
+    for (const job of jobs) {
+      if (jobMatchesFilters(job, url.searchParams)) {
+        list.push(jobSummary(job));
+      }
+    }
+    return send(res, 200, { jobs: list, hasNext: false, lastCreated: null, lastId: null });
+  }
   match = path.match(/^\/api\/v1\/job\/(\d+)$/);
   if (method === "GET" && match) {
     const job = findJob(Number(match[1]));
